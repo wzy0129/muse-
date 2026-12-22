@@ -255,10 +255,14 @@ class SeatPool:
                     hint = "请配置 PROXY_URL，或配置 BROWSER_USE_API_KEY / LEXMOUNT_* 以启用自动降级云端"
                 prefix = f"无法连接 Muse 站点（{detail}）；"
             else:
-                hint = "请检查云端浏览器凭证与额度后重启服务"
+                if ("地区限制" in detail or "client_ip_geo_blocked" in detail
+                        or "not available from this region" in detail):
+                    hint = "云端浏览器凭证有效，但当前出口 IP 被地区限制，需更换海外出口（如 Cloudflare Workers 代理或 Render 美国机房）"
+                else:
+                    hint = "请检查云端浏览器凭证与额度后重启服务"
                 prefix = "云端浏览器未就绪："
-            self.log(f"快速拦截：{prefix}{hint}")
-            raise HTTPException(status_code=503, detail=f"{prefix}{hint}")
+            self.log(f"快速拦截：{prefix}{hint}（{detail}）")
+            raise HTTPException(status_code=503, detail=f"{prefix}{hint}（{detail}）")
 
     async def allocate(self, email: str) -> tuple[str, int]:
         await self._ensure_reachable()
