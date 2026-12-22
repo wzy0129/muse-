@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: muse-register-assistant
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: BROWSER_PROVIDER
+        value: lexmount
+      - key: BROWSER_AUTO_FALLBACK
+        value: "false"
+      - key: LEXMOUNT_BASE_URL
+        value: https://api.lexmount.com
+      - key: LEXMOUNT_OFFICIAL_PROXY
+        value: "true"
+      - key: LEXMOUNT_PROXY_URL
+        value: ""
+      - key: LEXMOUNT_API_KEY
+        sync: false
+      - key: LEXMOUNT_PROJECT_ID
+        sync: false
+      - key: SEAT_COUNT
+        value: "3"
+      - key: SESSION_TIMEOUT_SECONDS
+        value: "600"
+      - key: MUSE_REGISTER_URL
+        value: https://muse.ai
+      - key: MUSE_PAGE_TIMEOUT_MS
+        value: "90000"
+      - key: MUSE_VERIFY_RESULT_TIMEOUT_MS
+        value: "45000"
+      - key: MUSE_HEADLESS
+        value: "true"
+      - key: LOG_BUFFER_SIZE
+        value: "200"

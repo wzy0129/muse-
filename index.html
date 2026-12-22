@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muse 注册辅助</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --panel-2: #171d2b;
+    --border: #232c3d;
+    --text: #e6ebf5;
+    --muted: #8b97ad;
+    --dim: #5d6a80;
+    --accent: #4da3ff;
+    --accent-dim: rgba(77, 163, 255, 0.12);
+    --green: #3ddc97;
+    --amber: #f5b942;
+    --red: #ff6b7a;
+    --purple: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 18px 20px 28px;
+  }
+  .wrap { max-width: 1440px; margin: 0 auto; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 14px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: 0.2px; }
+  .brand .tag { font: 11px var(--mono); color: var(--accent); background: var(--accent-dim);
+    border: 1px solid rgba(77,163,255,.25); padding: 2px 7px; border-radius: 4px; }
+  .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    font: 11px var(--mono); color: var(--muted); background: var(--panel);
+    border: 1px solid var(--border); padding: 3px 8px; border-radius: 4px;
+  }
+  .pill b { color: var(--text); font-weight: 600; }
+  .pill .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--green); margin-right: 5px; vertical-align: 1px; }
+  .pill .dot.off { background: var(--dim); }
+
+  .grid { display: grid; grid-template-columns: minmax(360px, 5fr) minmax(480px, 7fr); gap: 14px; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    overflow: hidden;
+  }
+  .card-hd {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 13px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+  }
+  .card-hd h2 { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.4px; color: var(--text); }
+  .card-hd .hint { font: 11px var(--mono); color: var(--dim); }
+  .card-bd { padding: 13px; }
+
+  .step { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .step-num {
+    width: 19px; height: 19px; border-radius: 4px; flex: none;
+    display: grid; place-items: center; font: 11px var(--mono); font-weight: 700;
+    background: var(--accent-dim); color: var(--accent); border: 1px solid rgba(77,163,255,.3);
+  }
+  .step-label { font-weight: 600; font-size: 12.5px; }
+  .step-desc { color: var(--muted); font-size: 11.5px; }
+
+  .row { display: flex; gap: 8px; }
+  input[type="text"], input[type="email"] {
+    flex: 1; min-width: 0; height: 34px; padding: 0 10px;
+    background: #0d111a; color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px;
+    font: 12.5px var(--mono); outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  input::placeholder { color: var(--dim); }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(77,163,255,.14); }
+  input:disabled { opacity: .55; cursor: not-allowed; }
+  button {
+    height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: 5px;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    background: var(--accent); color: #08111f; transition: filter .15s, opacity .15s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.1); }
+  button:disabled { opacity: .42; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--muted); border-color: var(--border); }
+  button.ghost:hover:not(:disabled) { color: var(--text); border-color: var(--dim); }
+
+  .msg { margin-top: 8px; font-size: 11.5px; min-height: 0; }
+  .msg.err { color: var(--red); }
+  .msg.ok { color: var(--green); }
+  .msg.info { color: var(--muted); }
+
+  .notice {
+    margin-top: 12px; padding: 10px 12px; border-radius: 6px;
+    background: rgba(61, 220, 151, .08); border: 1px solid rgba(61, 220, 151, .28);
+    color: #bdf3da; font-size: 12px; line-height: 1.6;
+  }
+  .notice strong { color: var(--green); }
+  .notice.hidden { display: none; }
+
+  .safety {
+    padding: 9px 12px; font-size: 11.5px; color: var(--muted);
+    border-top: 1px solid var(--border); background: #0e131d;
+  }
+  .safety span { color: var(--green); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    text-align: left; font-weight: 600; color: var(--dim); font-size: 11px;
+    padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 8px 10px; border-bottom: 1px solid #1c2331; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.018); }
+  .mono { font-family: var(--mono); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.idle { color: var(--dim); background: rgba(93,106,128,.1); border-color: rgba(93,106,128,.25); }
+  .badge.processing, .badge.starting, .badge.verifying { color: var(--accent); background: var(--accent-dim); border-color: rgba(77,163,255,.25); }
+  .badge.waiting_code { color: var(--amber); background: rgba(245,185,66,.1); border-color: rgba(245,185,66,.28); }
+  .badge.completed { color: var(--green); background: rgba(61,220,151,.1); border-color: rgba(61,220,151,.28); }
+  .badge.error, .badge.failed, .badge.timeout { color: var(--red); background: rgba(255,107,122,.1); border-color: rgba(255,107,122,.28); }
+  .subline { color: var(--dim); font-size: 10.5px; margin-top: 2px; max-width: 260px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .kv .item { background: #0e131d; border: 1px solid var(--border); border-radius: 5px; padding: 7px 9px; }
+  .kv .k { font-size: 10.5px; color: var(--dim); }
+  .kv .v { font: 12px var(--mono); color: var(--text); margin-top: 2px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .progress-msg { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .progress-msg b { color: var(--text); font-weight: 600; }
+
+  .logs {
+    height: 214px; overflow-y: auto; padding: 8px 12px;
+    font: 11.5px/1.75 var(--mono); background: #0d111a;
+  }
+  .logs::-webkit-scrollbar { width: 7px; }
+  .logs::-webkit-scrollbar-thumb { background: #283247; border-radius: 4px; }
+  .log-line { display: flex; gap: 10px; color: #b8c3d6; }
+  .log-line .ts { color: var(--dim); flex: none; }
+  .log-line .txt { word-break: break-word; }
+  .log-line:last-child .txt { color: var(--text); }
+  .empty { color: var(--dim); text-align: center; padding: 18px 0; font-size: 11.5px; }
+
+  @media (max-width: 1020px) {
+    .grid { grid-template-columns: 1fr; }
+    .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Muse 注册辅助</h1>
+      <span class="tag">BYO-EMAIL · OTP PASSTHROUGH</span>
+    </div>
+    <div class="meta">
+      <span class="pill"><span class="dot" id="conn-dot"></span><span id="conn-text">连接中</span></span>
+      <span class="pill" id="net-pill" title="点击重新检测 Muse 站点连通性" style="cursor:pointer"><span class="dot off" id="net-dot"></span>Muse <b id="net-text">检测中</b></span>
+      <span class="pill">后端 <b id="meta-provider">-</b></span>
+      <span class="pill">席位 <b id="meta-seats">-</b></span>
+      <span class="pill">超时 <b id="meta-timeout">-</b></span>
+      <span class="pill">代理 <b id="meta-proxy">-</b></span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- 左列：操作流程 -->
+    <div class="col">
+      <section class="card">
+        <div class="card-hd"><h2>注册流程</h2><span class="hint">每 3 秒自动同步状态</span></div>
+        <div class="card-bd">
+          <div class="step">
+            <span class="step-num">1</span>
+            <div>
+              <div class="step-label">输入您自己的邮箱</div>
+              <div class="step-desc">后端使用独立浏览器环境触发 Muse 验证码，邮件将直接发送到您的邮箱</div>
+            </div>
+          </div>
+          <div class="row">
+            <input id="email" type="email" placeholder="user@gmail.com" autocomplete="email" spellcheck="false">
+            <button id="btn-register">开始注册</button>
+          </div>
+          <div id="msg-register" class="msg info">支持多个席位并发；请勿重复提交同一邮箱。</div>
+
+          <div class="step" style="margin-top: 18px;">
+            <span class="step-num">2</span>
+            <div>
+              <div class="step-label">回填邮件验证码</div>
+              <div class="step-desc">查收 Muse 发来的 6 位验证码，手动填入下方并提交</div>
+            </div>
+          </div>
+          <div class="row">
+            <input id="code" type="text" placeholder="例如 123456" autocomplete="one-time-code" maxlength="12" spellcheck="false">
+            <button id="btn-verify" disabled>提交验证码</button>
+          </div>
+          <div id="msg-verify" class="msg">等待注册会话进入「待验码」状态。</div>
+
+          <div id="redeem-notice" class="notice hidden" role="status"></div>
+        </div>
+        <div class="safety">安全边界：<span>不收集邮箱密码</span> · <span>不接入 OAuth</span> · <span>不自动兑换邀请码</span> · 会话仅存内存</div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h2>当前会话进度</h2><span class="hint" id="session-short">无活跃会话</span></div>
+        <div class="card-bd">
+          <div class="kv">
+            <div class="item"><div class="k">会话 ID</div><div class="v" id="p-sid">-</div></div>
+            <div class="item"><div class="k">席位</div><div class="v" id="p-seat">-</div></div>
+            <div class="item"><div class="k">状态</div><div class="v" id="p-status">-</div></div>
+            <div class="item"><div class="k">已耗时 / 剩余</div><div class="v" id="p-time">-</div></div>
+          </div>
+          <div class="progress-msg" id="p-msg">尚未发起注册。提交邮箱后这里会显示实时进度。</div>
+          <div style="margin-top: 10px;">
+            <button class="ghost" id="btn-reset" disabled>清除当前会话记录</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 右列：席位池与日志 -->
+    <div class="col">
+      <section class="card">
+        <div class="card-hd"><h2>注册席位池</h2><span class="hint" id="seats-summary">-</span></div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:76px">席位</th>
+                <th style="width:110px">状态</th>
+                <th>当前邮箱</th>
+                <th style="width:145px">开始时间</th>
+                <th style="width:90px">耗时</th>
+              </tr>
+            </thead>
+            <tbody id="seats-body">
+              <tr><td colspan="5" class="empty">加载席位状态中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h2>操作日志</h2><span class="hint">最近 30 条 · 自动滚动</span></div>
+        <div class="logs" id="logs"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const CONFIG = {
+API_BASE: window.location.origin,
+POLL_INTERVAL_MS: 3000
+};
+
+const SEAT_LABELS = {
+  idle: "空闲", processing: "处理中", waiting_code: "待验码",
+  completed: "已完成", error: "异常"
+};
+const SESSION_LABELS = {
+  starting: "准备中", waiting_code: "待验码", verifying: "验证中",
+  completed: "已完成", failed: "失败", timeout: "已超时"
+};
+const REDEEM_NOTICE = "注册已完成。如需兑换邀请码，请在 48 小时内前往 Muse 设置页面（Settings → General → Usage → Redeem invite code）手动输入。";
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  sessionId: null,
+  seatId: null,
+  session: null,
+  seats: [],
+  logs: [],
+  connected: false,
+  networkReachable: null,
+  logSignature: ""
+};
+
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  return m > 0 ? `${m}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
+}
+function fmtTime(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? "-" : d.toLocaleTimeString("zh-CN", { hour12: false });
+}
+function setMsg(id, text, cls) {
+  const el = $(id);
+  el.textContent = text || "";
+  el.className = "msg " + (cls || "");
+}
+async function api(path, options) {
+  const res = await fetch(CONFIG.API_BASE + path, options);
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : `请求失败 (${res.status})`);
+  }
+  return data;
+}
+
+async function startRegister() {
+  const email = $("email").value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    setMsg("msg-register", "请输入有效的邮箱地址。", "err");
+    return;
+  }
+  $("btn-register").disabled = true;
+  setMsg("msg-register", "正在分配空闲席位并触发验证码...", "info");
+  setMsg("msg-verify", "等待验证码触发完成。", "info");
+  $("redeem-notice").classList.add("hidden");
+  try {
+    const data = await api("/api/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    state.sessionId = data.session_id;
+    state.seatId = data.seat_id;
+    state.session = null;
+    setMsg("msg-register", `已分配 ${data.seat_id} 号席位，正在向 Muse 提交邮箱，请稍候。`, "ok");
+    $("code").disabled = false;
+    await poll();
+  } catch (err) {
+    $("btn-register").disabled = false;
+    setMsg("msg-register", err.message, "err");
+  }
+}
+
+async function submitCode() {
+  if (!state.sessionId) return;
+  const code = $("code").value.trim();
+  if (!/^[A-Za-z0-9]{4,12}$/.test(code)) {
+    setMsg("msg-verify", "请输入 4-12 位字母或数字验证码。", "err");
+    return;
+  }
+  $("btn-verify").disabled = true;
+  setMsg("msg-verify", "正在唤醒席位并向 Muse 提交验证码...", "info");
+  try {
+    const result = await api("/api/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: state.sessionId, code })
+    });
+    $("code").value = "";
+    $("code").disabled = true;
+    if (result.success) {
+      $("redeem-notice").textContent = result.redeem_notice || REDEEM_NOTICE;
+      $("redeem-notice").classList.remove("hidden");
+      setMsg("msg-verify", "验证码提交成功，注册已完成。", "ok");
+      state.sessionId = null;
+      state.seatId = null;
+      $("btn-register").disabled = false;
+    } else {
+      setMsg("msg-verify", "提交未成功：" + result.message, "err");
+      $("btn-verify").disabled = false;
+    }
+    await poll();
+  } catch (err) {
+    setMsg("msg-verify", err.message, "err");
+    $("btn-verify").disabled = false;
+    checkNetwork();
+  }
+}
+
+function renderSeats() {
+  const body = $("seats-body");
+  if (!state.seats.length) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">暂无席位</td></tr>';
+    return;
+  }
+  const counts = {};
+  body.innerHTML = state.seats.map((s) => {
+    counts[s.status] = (counts[s.status] || 0) + 1;
+    const badge = `<span class="badge ${esc(s.status)}">${esc(SEAT_LABELS[s.status] || s.status)}</span>`;
+    const errLine = s.last_error
+      ? `<div class="subline" title="${esc(s.last_error)}">${esc(s.last_error)}</div>` : "";
+    return `<tr>
+      <td class="mono">#${s.seat_id}</td>
+      <td>${badge}${errLine}</td>
+      <td class="mono">${s.email ? esc(s.email) : '<span style="color:var(--dim)">—</span>'}</td>
+      <td class="mono">${esc(fmtTime(s.started_at))}</td>
+      <td class="mono elapsed" data-since="${s.started_at ? Date.parse(s.started_at) : ''}">${s.started_at ? fmtDuration(s.elapsed_seconds) : "—"}</td>
+    </tr>`;
+  }).join("");
+  const parts = Object.entries(counts).map(([k, v]) => `${SEAT_LABELS[k] || k} ${v}`);
+  $("seats-summary").textContent = `共 ${state.seats.length} 席 · ${parts.join(" / ")}`;
+  $("meta-seats").textContent = state.seats.length;
+}
+
+function renderSession() {
+  const s = state.session;
+  const has = !!s;
+  $("p-sid").textContent = has ? s.session_id : "-";
+  $("p-seat").textContent = has ? "#" + s.seat_id : "-";
+  $("p-status").textContent = has ? (SESSION_LABELS[s.status] || s.status) : "-";
+  $("p-time").textContent = has
+    ? `${fmtDuration(s.elapsed_seconds)} / ${fmtDuration(s.remaining_seconds)}` : "-";
+  $("p-msg").innerHTML = has
+    ? `<b>${esc(s.email)}</b> · ${esc(s.message)}` : "尚未发起注册。提交邮箱后这里会显示实时进度。";
+  $("session-short").textContent = has ? `${s.session_id} · ${SESSION_LABELS[s.status] || s.status}` : "无活跃会话";
+  $("btn-reset").disabled = !has && !state.sessionId;
+
+  const busy = has && s.status === "waiting_code";
+  $("btn-verify").disabled = !busy;
+  if (busy) {
+    setMsg("msg-verify", "验证码已发送至您的邮箱，请查收后回填。", "info");
+    $("code").disabled = false;
+  } else if (has && s.status === "starting") {
+    setMsg("msg-verify", "正在等待 Muse 触发验证码...", "info");
+  } else if (has && (s.status === "failed" || s.status === "timeout")) {
+    setMsg("msg-verify", "会话已结束：" + s.message, "err");
+    $("code").disabled = true;
+    state.sessionId = null;
+    state.seatId = null;
+    $("btn-register").disabled = false;
+  } else if (has && s.status === "verifying") {
+    setMsg("msg-verify", "正在提交验证码，请稍候...", "info");
+  } else if (has && s.status === "completed") {
+    setMsg("msg-verify", "注册已完成。", "ok");
+    $("redeem-notice").textContent = s.redeem_notice || REDEEM_NOTICE;
+    $("redeem-notice").classList.remove("hidden");
+    $("code").disabled = true;
+    $("btn-register").disabled = false;
+    state.sessionId = null;
+    state.seatId = null;
+  }
+}
+
+function renderLogs() {
+  const sig = state.logs.map((l) => l.ts + l.message).join("\n");
+  if (sig === state.logSignature) return;
+  state.logSignature = sig;
+  const box = $("logs");
+  if (!state.logs.length) {
+    box.innerHTML = '<div class="empty">暂无操作日志</div>';
+    return;
+  }
+  box.innerHTML = state.logs.slice(-30).map((l) =>
+    `<div class="log-line"><span class="ts">${esc(l.ts)}</span><span class="txt">${esc(l.message)}</span></div>`
+  ).join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+function tickElapsed() {
+  const now = Date.now();
+  document.querySelectorAll(".elapsed[data-since]").forEach((el) => {
+    const since = Number(el.dataset.since);
+    if (since) el.textContent = fmtDuration((now - since) / 1000);
+  });
+}
+
+async function checkNetwork() {
+  $("net-text").textContent = "检测中";
+  try {
+    const d = await api("/api/diagnostics");
+    state.networkReachable = d.reachable;
+    $("net-dot").className = "dot" + (d.reachable ? "" : " off");
+    $("net-text").textContent = d.reachable ? "可达" : "不可达";
+    $("net-pill").title = `${d.target} · ${d.detail} · 代理：${d.proxy_configured ? "已启用" : "未配置"} · 自动降级：${d.auto_fallback_enabled ? "开启" : "关闭"}（点击重测）`;
+    if (!d.reachable && !state.sessionId) {
+      let hint;
+      if (d.browser_provider === "local") {
+        hint = d.auto_fallback_enabled && d.cloud_fallback_candidate
+          ? "本地出口不可达，自动降级云端未成功，请检查云端凭证与额度。"
+          : d.auto_fallback_enabled
+            ? "本地出口不可达；在 .env 中配置 BROWSER_USE_API_KEY 或 LEXMOUNT_API_KEY / LEXMOUNT_PROJECT_ID 即可自动切换云端，或配置 PROXY_URL。"
+            : "无法连接 Muse 站点，请配置 PROXY_URL，或开启 BROWSER_AUTO_FALLBACK 并配置云端凭证。";
+      } else {
+        hint = "云端浏览器未就绪，请检查 .env 中的凭证与额度后重启服务。";
+      }
+      setMsg("msg-register", hint + "（" + d.detail + "）", "err");
+    }
+  } catch (err) {
+    $("net-text").textContent = "检测失败";
+    $("net-pill").title = err.message;
+  }
+}
+
+async function poll() {
+  try {
+    const seats = await api("/api/seats");
+    state.connected = true;
+    $("conn-dot").className = "dot";
+    $("conn-text").textContent = "服务在线";
+    state.seats = seats.seats || [];
+    state.logs = seats.logs || [];
+    $("meta-timeout").textContent = fmtDuration(seats.session_timeout_seconds);
+    $("meta-proxy").textContent = seats.proxy_configured ? "已启用" : "未配置";
+    const providerName = ({ local: "本机", browseruse: "Browser Use", lexmount: "Lexmount" })[seats.browser_provider] || seats.browser_provider || "-";
+    $("meta-provider").textContent = providerName + (seats.fallback_active ? " · 自动降级" : "");
+    renderSeats();
+    renderLogs();
+    if (state.sessionId) {
+      state.session = await api("/api/session/" + encodeURIComponent(state.sessionId));
+    } else {
+      state.session = null;
+    }
+    renderSession();
+  } catch (err) {
+    state.connected = false;
+    $("conn-dot").className = "dot off";
+    $("conn-text").textContent = "服务不可达";
+    setMsg("msg-register", "无法连接后端：" + err.message, "err");
+  }
+}
+
+$("btn-register").addEventListener("click", startRegister);
+$("btn-verify").addEventListener("click", submitCode);
+$("email").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("btn-register").disabled) startRegister(); });
+$("code").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("btn-verify").disabled) submitCode(); });
+$("net-pill").addEventListener("click", checkNetwork);
+$("btn-reset").addEventListener("click", () => {
+  state.sessionId = null;
+  state.seatId = null;
+  state.session = null;
+  $("code").value = "";
+  $("code").disabled = true;
+  $("btn-register").disabled = false;
+  $("btn-verify").disabled = true;
+  $("redeem-notice").classList.add("hidden");
+  setMsg("msg-register", "已清除当前会话记录，可发起新的注册。", "info");
+  setMsg("msg-verify", "等待注册会话进入「待验码」状态。", "");
+  renderSession();
+});
+
+poll();
+checkNetwork();
+setInterval(poll, CONFIG.POLL_INTERVAL_MS);
+setInterval(tickElapsed, 1000);
+</script>
+</body>
+</html>
