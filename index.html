@@ -171,7 +171,7 @@
       <span class="tag">BYO-EMAIL · OTP PASSTHROUGH</span>
     </div>
     <div class="meta">
-      <span class="pill"><span class="dot" id="conn-dot"></span><span id="conn-text">连接中</span></span>
+      <span class="pill" id="conn-pill" title="当前连接的后端地址"><span class="dot" id="conn-dot"></span><span id="conn-text">连接中</span></span>
       <span class="pill" id="net-pill" title="点击重新检测 Muse 站点连通性" style="cursor:pointer"><span class="dot off" id="net-dot"></span>Muse <b id="net-text">检测中</b></span>
       <span class="pill">后端 <b id="meta-provider">-</b></span>
       <span class="pill">席位 <b id="meta-seats">-</b></span>
@@ -265,10 +265,26 @@
 </div>
 
 <script>
+const REMOTE_API_BASE = "https://muse-register-helper.app.workbuddy.host";
+const REMOTE_SHARE_CODE = "BD37WUCERL";
+function resolveApiBase() {
+  const origin = window.location.origin || "";
+  // 本机服务：127.0.0.1 / localhost 的 8000 端口
+  if (/^https?:\/\/(127\.0\.0\.1|localhost):8000$/i.test(origin)) return origin;
+  // 正常的 HTTPS 部署（WorkBuddy 分享页、Hugging Face Space 等）：同源直连
+  if (/^https:\/\//i.test(origin)) return origin;
+  // 其他情况（file://、内置预览面板、其他本地预览端口）回退到已发布的线上后端
+  return REMOTE_API_BASE;
+}
 const CONFIG = {
-API_BASE: window.location.origin,
-POLL_INTERVAL_MS: 3000
+API_BASE: resolveApiBase(),
+POLL_INTERVAL_MS: 3000,
+SHARE_CODE: new URLSearchParams(window.location.search).get("sharecode")
+  || (() => { try { return localStorage.getItem("muse_share_code") || ""; } catch (_) { return ""; } })()
+  || (resolveApiBase() === REMOTE_API_BASE ? REMOTE_SHARE_CODE : ""),
+STORAGE_KEY: "muse_active_session_id"
 };
+try { localStorage.setItem("muse_share_code", CONFIG.SHARE_CODE); } catch (_) {}
 
 const SEAT_LABELS = {
   idle: "空闲", processing: "处理中", waiting_code: "待验码",
@@ -281,8 +297,18 @@ const SESSION_LABELS = {
 const REDEEM_NOTICE = "注册已完成。如需兑换邀请码，请在 48 小时内前往 Muse 设置页面（Settings → General → Usage → Redeem invite code）手动输入。";
 
 const $ = (id) => document.getElementById(id);
+function saveSession(id) {
+  try {
+    if (id) localStorage.setItem(CONFIG.STORAGE_KEY, id);
+    else localStorage.removeItem(CONFIG.STORAGE_KEY);
+  } catch (_) {}
+}
+function loadSession() {
+  try { return localStorage.getItem(CONFIG.STORAGE_KEY) || null; } catch (_) { return null; }
+}
+
 const state = {
-  sessionId: null,
+  sessionId: loadSession(),
   seatId: null,
   session: null,
   seats: [],
@@ -313,7 +339,10 @@ function setMsg(id, text, cls) {
   el.className = "msg " + (cls || "");
 }
 async function api(path, options) {
-  const res = await fetch(CONFIG.API_BASE + path, options);
+  const suffix = CONFIG.SHARE_CODE
+    ? (path.includes("?") ? "&" : "?") + "sharecode=" + encodeURIComponent(CONFIG.SHARE_CODE)
+    : "";
+  const res = await fetch(CONFIG.API_BASE + path + suffix, options);
   let data = {};
   try { data = await res.json(); } catch (_) {}
   if (!res.ok) {
@@ -339,6 +368,7 @@ async function startRegister() {
       body: JSON.stringify({ email })
     });
     state.sessionId = data.session_id;
+    saveSession(data.session_id);
     state.seatId = data.seat_id;
     state.session = null;
     setMsg("msg-register", `已分配 ${data.seat_id} 号席位，正在向 Muse 提交邮箱，请稍候。`, "ok");
@@ -372,6 +402,7 @@ async function submitCode() {
       $("redeem-notice").classList.remove("hidden");
       setMsg("msg-verify", "验证码提交成功，注册已完成。", "ok");
       state.sessionId = null;
+      saveSession(null);
       state.seatId = null;
       $("btn-register").disabled = false;
     } else {
@@ -435,6 +466,7 @@ function renderSession() {
     setMsg("msg-verify", "会话已结束：" + s.message, "err");
     $("code").disabled = true;
     state.sessionId = null;
+    saveSession(null);
     state.seatId = null;
     $("btn-register").disabled = false;
   } else if (has && s.status === "verifying") {
@@ -446,6 +478,7 @@ function renderSession() {
     $("code").disabled = true;
     $("btn-register").disabled = false;
     state.sessionId = null;
+    saveSession(null);
     state.seatId = null;
   }
 }
@@ -473,7 +506,7 @@ function tickElapsed() {
   });
 }
 
-async function checkNetwork() {
+async function checkNetwork(attempt = 0) {
   $("net-text").textContent = "检测中";
   try {
     const d = await api("/api/diagnostics");
@@ -489,14 +522,23 @@ async function checkNetwork() {
           : d.auto_fallback_enabled
             ? "本地出口不可达；在 .env 中配置 BROWSER_USE_API_KEY 或 LEXMOUNT_API_KEY / LEXMOUNT_PROJECT_ID 即可自动切换云端，或配置 PROXY_URL。"
             : "无法连接 Muse 站点，请配置 PROXY_URL，或开启 BROWSER_AUTO_FALLBACK 并配置云端凭证。";
+      } else if (d.detail.includes("地区限制") || d.detail.includes("client_ip_geo_blocked")) {
+        hint = "云端浏览器凭证有效，但当前运行环境的出口 IP 被地区限制，需把服务部署到海外出口（如 Render 美国机房）后再测。";
       } else {
         hint = "云端浏览器未就绪，请检查 .env 中的凭证与额度后重启服务。";
       }
       setMsg("msg-register", hint + "（" + d.detail + "）", "err");
+    } else if (d.reachable && !state.sessionId) {
+      setMsg("msg-register", "", "");
     }
   } catch (err) {
+    if (attempt === 0) {
+      setTimeout(() => checkNetwork(1), 800);
+      return;
+    }
     $("net-text").textContent = "检测失败";
     $("net-pill").title = err.message;
+    setMsg("msg-register", "连通性检测请求失败：" + err.message + "。若通过分享链接访问，请确认链接带有 sharecode 参数并刷新页面。", "err");
   }
 }
 
@@ -506,6 +548,7 @@ async function poll() {
     state.connected = true;
     $("conn-dot").className = "dot";
     $("conn-text").textContent = "服务在线";
+    $("conn-pill").title = "后端：" + CONFIG.API_BASE;
     state.seats = seats.seats || [];
     state.logs = seats.logs || [];
     $("meta-timeout").textContent = fmtDuration(seats.session_timeout_seconds);
@@ -515,7 +558,14 @@ async function poll() {
     renderSeats();
     renderLogs();
     if (state.sessionId) {
-      state.session = await api("/api/session/" + encodeURIComponent(state.sessionId));
+      try {
+        state.session = await api("/api/session/" + encodeURIComponent(state.sessionId));
+      } catch (_) {
+        // 服务重启或会话已清理：丢弃本地记录，允许立即重新申请
+        state.sessionId = null;
+        saveSession(null);
+        state.session = null;
+      }
     } else {
       state.session = null;
     }
@@ -524,7 +574,7 @@ async function poll() {
     state.connected = false;
     $("conn-dot").className = "dot off";
     $("conn-text").textContent = "服务不可达";
-    setMsg("msg-register", "无法连接后端：" + err.message, "err");
+    setMsg("msg-register", "无法连接后端（" + CONFIG.API_BASE + "）：" + err.message + "。请确认后端服务已启动或刷新页面重试。", "err");
   }
 }
 
@@ -533,8 +583,10 @@ $("btn-verify").addEventListener("click", submitCode);
 $("email").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("btn-register").disabled) startRegister(); });
 $("code").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("btn-verify").disabled) submitCode(); });
 $("net-pill").addEventListener("click", checkNetwork);
-$("btn-reset").addEventListener("click", () => {
+$("btn-reset").addEventListener("click", async () => {
+  const sid = state.sessionId;
   state.sessionId = null;
+  saveSession(null);
   state.seatId = null;
   state.session = null;
   $("code").value = "";
@@ -542,11 +594,28 @@ $("btn-reset").addEventListener("click", () => {
   $("btn-register").disabled = false;
   $("btn-verify").disabled = true;
   $("redeem-notice").classList.add("hidden");
-  setMsg("msg-register", "已清除当前会话记录，可发起新的注册。", "info");
+  if (sid) {
+    try {
+      await api("/api/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sid })
+      });
+      setMsg("msg-register", "已取消当前会话并释放席位，可立即发起新的注册。", "ok");
+    } catch (err) {
+      setMsg("msg-register", "已清除本地记录；服务端席位释放失败：" + err.message, "err");
+    }
+  } else {
+    setMsg("msg-register", "已清除当前会话记录，可发起新的注册。", "info");
+  }
   setMsg("msg-verify", "等待注册会话进入「待验码」状态。", "");
   renderSession();
+  await poll();
 });
 
+if (state.sessionId) {
+  setMsg("msg-register", "已恢复上次的注册会话，可继续回填验证码；若不想继续，点「重置」会立即释放席位。", "info");
+}
 poll();
 checkNetwork();
 setInterval(poll, CONFIG.POLL_INTERVAL_MS);

@@ -74,6 +74,11 @@ class VerifyRequest(BaseModel):
     code: str = Field(..., min_length=4, max_length=20)
 
 
+class CancelRequest(BaseModel):
+    session_id: str = Field("", max_length=100)
+    email: str = Field("", max_length=254)
+
+
 class SeatPool:
     """内存席位池：每个席位持有一个独立浏览器上下文（本机或云端会话）。"""
 
@@ -330,6 +335,41 @@ class SeatPool:
             "redeem_notice": REDEEM_NOTICE if success else None,
         }
 
+    async def cancel(self, session_id: str = "", email: str = "") -> dict[str, Any]:
+        """主动取消进行中的会话并立即释放席位，无需等待超时清理。"""
+        session_id = session_id.strip()
+        email = email.strip().lower()
+        session = self.sessions.get(session_id) if session_id else None
+        if session is None and email:
+            matches = [
+                s for s in self.sessions.values()
+                if s.status in ACTIVE_STATES and s.email.lower() == email
+            ]
+            if matches:
+                session = max(matches, key=lambda s: s.started_monotonic)
+        if session is None:
+            return {"cancelled": False, "message": "没有找到进行中的会话"}
+        if session.status not in ACTIVE_STATES:
+            return {
+                "cancelled": False,
+                "session_id": session.session_id,
+                "message": f"会话已结束（{session.status.value}），无需取消",
+            }
+        session.cancelled = True
+        session.set_status(SessionState.FAILED, "用户主动取消，席位已释放")
+        session.code_ready.set()
+        session.done_event.set()
+        task = self.tasks.get(session.session_id)
+        if task and not task.done():
+            task.cancel()
+        self.log(f"[{session.seat_id}号席位] 用户主动取消会话 {session.session_id}，立即释放席位")
+        return {
+            "cancelled": True,
+            "session_id": session.session_id,
+            "seat_id": session.seat_id,
+            "message": "已取消，席位已释放，可重新提交",
+        }
+
     def get_seats_payload(self) -> dict[str, Any]:
         now = time.monotonic()
         return {
@@ -396,6 +436,15 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def no_cache_middleware(request, call_next):
+    """避免部署更新后浏览器继续使用旧版前端或缓存诊断结果。"""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return response
+
+
 @app.post("/api/register")
 async def api_register(payload: RegisterRequest) -> dict[str, Any]:
     email = payload.email.strip()
@@ -411,6 +460,11 @@ async def api_verify(payload: VerifyRequest) -> dict[str, Any]:
     if not CODE_RE.fullmatch(code):
         raise HTTPException(status_code=422, detail="验证码应为 4-12 位字母或数字")
     return await pool.verify(payload.session_id.strip(), code)
+
+
+@app.post("/api/cancel")
+async def api_cancel(payload: CancelRequest) -> dict[str, Any]:
+    return await pool.cancel(payload.session_id, payload.email)
 
 
 @app.get("/api/seats")

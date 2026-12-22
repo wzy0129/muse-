@@ -337,6 +337,7 @@ class Session:
     code_ready: asyncio.Event = field(default_factory=asyncio.Event)
     done_event: asyncio.Event = field(default_factory=asyncio.Event)
     timed_out: bool = False
+    cancelled: bool = False
     result: dict[str, Any] | None = None
 
     def set_status(self, status: SessionState, message: str) -> None:
@@ -755,11 +756,38 @@ def check_provider_reachable(config: AppConfig, timeout: float = 5.0) -> tuple[b
     if config.browser_provider == "lexmount":
         if not config.lexmount_api_key or not config.lexmount_project_id:
             return False, "未配置 LEXMOUNT_API_KEY / LEXMOUNT_PROJECT_ID"
+        probe_url = config.lexmount_base_url.rstrip("/") + "/v1/region/probe"
+        req = urllib.request.Request(
+            probe_url,
+            headers={
+                "API-Key": config.lexmount_api_key,
+                "Project-Id": config.lexmount_project_id,
+            },
+            method="GET",
+        )
         try:
-            with urllib.request.urlopen(config.lexmount_base_url, timeout=timeout) as resp:
-                return True, f"Lexmount API 可达（HTTP {resp.status}），由云端浏览器出口访问 Muse"
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return True, "Lexmount API 可达且凭证有效，由云端浏览器出口访问 Muse"
         except urllib.error.HTTPError as exc:
-            return True, f"Lexmount API 可达（HTTP {exc.code}）"
+            body = ""
+            try:
+                body = exc.read().decode("utf-8", "ignore")
+            except Exception:
+                pass
+            if exc.code == 403 and ("client_ip_geo_blocked" in body or "not available from this region" in body):
+                return False, "Lexmount 当前出口 IP 被地区限制（client_ip_geo_blocked），需更换海外出口"
+            if exc.code == 401:
+                return False, "Lexmount 凭证无效（HTTP 401），请检查 API-Key / Project-Id"
+            if exc.code == 404:
+                # 兼容无该探测端点的环境，退回根路径判断
+                try:
+                    with urllib.request.urlopen(config.lexmount_base_url, timeout=timeout) as resp:
+                        return True, f"Lexmount API 可达（HTTP {resp.status}），由云端浏览器出口访问 Muse"
+                except urllib.error.HTTPError as root_exc:
+                    return root_exc.code < 500, f"Lexmount API 可达（HTTP {root_exc.code}）"
+                except Exception as root_exc:
+                    return False, _short_text(str(root_exc), 160)
+            return False, f"Lexmount 探测失败（HTTP {exc.code}）：{_short_text(body, 120)}"
         except Exception as exc:
             return False, _short_text(str(exc), 160)
     return False, f"未知 BROWSER_PROVIDER={config.browser_provider}"
@@ -999,6 +1027,8 @@ async def run_registration(
                 "timeout",
             ) from exc
 
+        if session.cancelled:
+            raise RegistrationError("用户主动取消，席位已释放", "cancelled")
         if session.timed_out or not session.code:
             raise RegistrationError("会话已超时或被取消", "timeout")
 
