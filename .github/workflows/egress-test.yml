@@ -1,0 +1,23 @@
+name: egress-test
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          echo "=== probe no key ==="
+          curl -sS -i -m 20 https://api.lexmount.com/v1/region/probe | head -25 || true
+          echo "=== probe fake key ==="
+          curl -sS -i -m 20 -H "API-Key: dummy" -H "Project-Id: dummy" https://api.lexmount.com/v1/region/probe | head -25 || true
+          echo "=== muse ==="
+          curl -sS -m 25 -o /dev/null -w "muse_http=%{http_code}\n" https://muse.ai/ || true
+          echo "=== worker health ==="
+          curl -sS -m 20 https://lexmount-proxy.731338013.workers.dev/health || true
+          echo
+          echo "=== pages health ==="
+          curl -sS -m 20 https://lexmount-proxy.pages.dev/health || true
+          echo
+          echo "=== ip ==="
+          curl -sS -m 15 https://api.ipify.org || true
+          echo
